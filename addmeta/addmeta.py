@@ -14,6 +14,7 @@ from warnings import warn
 import netCDF4 as nc
 import yaml
 from jinja2 import StrictUndefined, Template, UndefinedError
+from jinja2.exceptions import TemplateAssertionError, TemplateRuntimeError
 
 
 # From https://gist.github.com/angstwad/bf22d1822c38a92ec0a9
@@ -312,6 +313,24 @@ def set_attribute(group, attribute, value, template_vars, verbose=False, var=Non
             except UndefinedError as e:
                 warn(f"Skip setting attribute '{attr_name}': {e}")
                 return
+            except (TemplateRuntimeError, TemplateAssertionError) as e:
+                # '| remove' is not a valid jinja filter so one of these errors
+                # will be raised
+                if "No filter named 'remove'" in e.message:
+                    # Call this function again but with None as the value in
+                    # order to remove the attribute
+                    if verbose: f"Remove filter found, removing {attribute}"
+                    set_attribute(group, attribute, None, template_vars,
+                                  verbose=verbose, var=var,
+                                  cf_check_var_refs=cf_check_var_refs,
+                                  external_variables=external_variables)
+
+                    # We don't want to print in the finally in this case
+                    verbose = False
+
+                    return
+                else:
+                    raise
             finally:
                 if verbose: print(f"      + {attr_name}: {value}")
 

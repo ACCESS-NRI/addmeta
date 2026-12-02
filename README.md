@@ -221,6 +221,25 @@ global:
 - `| number` is not valid Jinja itself, it will be removed before resolving the rest of the template with Jinja
 - When using `| number`, `addmeta` will attempt to resolve the attribute's value to an integer first, then a float.
 
+#### Removing Templated Attributes
+
+To dynamically remove attributes the Jinja-like filter `| remove` can be used.
+E.g. if using one of the datafile.yaml,
+```yaml
+method: X
+```
+where `X` may take a number of different values, combined with following metadata file,
+```yaml
+global:
+    bounds: "{{ _remove | remove if datafile.method == 'snap' else 'time_bnds' }}"
+```
+Then the bounds attribute would either be set to `time_bnds` or removed, depending on the value of `method`. When `| remove` is used the portion of the expression before it is not important, i.e. `_remove` in the example above could be almost anything else with the same result.
+`| remove` is only detected when Jinja attempts to execute the filter, i.e. it is not detected in conditional branches that are not executed.
+When `| remove` is detected, any other portions of the attribute's value are ignored:
+```yaml
+global:
+    attr_to_remove: "{{ _irrelevant | remove }} this portion of the string is ignored"
+```
 
 ### metadata.yaml support
 

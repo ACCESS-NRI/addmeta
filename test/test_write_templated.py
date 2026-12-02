@@ -498,3 +498,78 @@ def test_detect_number_filter(input_string, expected):
     actual = detect_number_filter(input_string)
 
     assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "metadata,templates,expected",
+    [
+        # Test a simple case
+        ({"n": "{{ removeme | remove }}"}, {}, {}),
+        # Test a conditional case
+        (
+            {"n": "{{ _removeme | remove if __template__.remove_n else 'keep n' }}"},
+            {"__template__": {"remove_n": False}},
+            {"n": "keep n"},
+        ),
+        (
+            {"n": "{{ _removeme | remove if __template__.remove_n else 'keep n' }}"},
+            {"__template__": {"remove_n": True}},
+            {}
+        ),
+        # Explicitly confirm that unexplored conditional branches work as intended
+        (
+            {"n": "{{ 'this doesnt execute' | remove if False else 'this does execute' }}"},
+            {},
+            {"n": "this does execute"}
+        ),
+        # Test an example of the case remove was implemented for
+        # With method=='snap' remove 'bounds' attr
+        (
+            {"bounds": "{{ 'removeme' | remove if __template__.method == 'snap' else 'time_bnds' }}"},
+            {"__template__": {"method": "snap"}},
+            {}
+        ),
+        # With method!='snap' set 'bounds' attr to 'time_bnds'
+        (
+            {"bounds": "{{ 'removeme' | removex if __template__.method == 'snap' else 'time_bnds' }}"},
+            {"__template__": {"method": "mean"}},
+            {"bounds": "time_bnds"}
+        ),
+    ]
+)
+def test_remove_templates(make_nc, metadata, templates, expected):
+    # Put the metadata under global
+    metadata = {"global": metadata}
+
+    # Add the attrs from make_nc to expected
+    common_attrs = {
+        "Publisher": "Will be overwritten",
+        "unlikelytobeoverwritten": "total rubbish",
+    }
+    expected.update(common_attrs)
+
+    find_and_add_meta([make_nc], metadata, templates, [])
+
+    actual = get_meta_data_from_file(make_nc)
+
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "metadata,templates,error_str",
+    [
+        # Test a simple case
+        ({"n": "{{ something | notafilter }}"}, {}, "No filter named 'notafilter'."),
+    ]
+)
+def test_other_unknown_filter(make_nc, metadata, templates, error_str):
+    """
+    Confirm that an unknown filter other than '| number' and '| remove' raises
+    the expected errors.
+    """
+    # Put the metadata under global
+    metadata = {"global": metadata}
+
+    with pytest.raises(jinja2.exceptions.TemplateAssertionError,
+                       match=error_str):
+        find_and_add_meta([make_nc], metadata, templates, [])
